@@ -288,7 +288,7 @@ const RULE_DEFS: &[RuleDef] = &[
         label: "Database URL with Embedded Password",
         severity: Severity::Critical,
         prefilter: r"(?-u)(?:postgres|postgresql|mysql|mongodb|mongodb\+srv|redis|rediss)://",
-        pattern: r#"(?-u)(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|rediss?)://[A-Za-z0-9._%+\-]+:([^@\s"'`\\<>]{8,})@[A-Za-z0-9.\-]{2,}"#,
+        pattern: r#"(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|rediss?)://[A-Za-z0-9._%+\-]+:([^@\s"'`\\<>]{8,})@[A-Za-z0-9.\-]{2,}"#,
         secret_group: 1,
         max_len: 128,
         min_entropy: 2.8,
