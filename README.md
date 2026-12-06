@@ -84,9 +84,9 @@ Single-pass `RegexSet` + multi-core `rayon` scanning across all 27 secret detect
 
 | Runner | Threads | Throughput | 64 MB JSONL Time |
 | --- | --- | --- | --- |
-| Windows (`x86_64`) | 4 | **782.6 MB/s** | 82 ms |
-| Linux (`x86_64`) | 4 | **599.6 MB/s** | 107 ms |
-| macOS (`aarch64` Apple Silicon) | 3 | **484.8 MB/s** | 132 ms |
+| Linux (`x86_64`) | 4 | **1,827.1 MB/s** | 35 ms |
+| Windows (`x86_64`) | 4 | **1,361.2 MB/s** | 47 ms |
+| macOS (`aarch64` Apple Silicon) | 3 | **657.5 MB/s** | 97 ms |
 
 ## Development & Tests
 
