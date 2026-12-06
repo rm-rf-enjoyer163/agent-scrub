@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>agent-scrub — Offline AI Coding Agent Secret Scanner</title>
+  <style>
+    :root {
+      --bg: #050506;
+      --surface: #0d0d0f;
+      --surface-2: #141417;
+      --border: #242429;
+      --border-hi: #3f3f46;
+      --text: #f4f4f5;
+      --muted: #a1a1aa;
+      --dim: #71717a;
+      --white: #ffffff;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      line-height: 1.5;
+      min-height: 100vh;
+      background-image: radial-gradient(rgba(255,255,255,0.035) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+    .wrap { max-width: 1020px; margin: 0 auto; padding: 40px 24px 80px; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding-bottom: 28px;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 34px; height: 34px;
+      border-radius: 8px;
+      border: 1px solid var(--border-hi);
+      background: var(--surface-2);
+      display: grid; place-items: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-weight: 700; font-size: 15px; color: var(--white);
+    }
+    h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+    .sub { font-size: 13px; color: var(--muted); }
+    .pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      padding: 6px 12px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      color: var(--muted);
+      background: var(--surface);
+      text-decoration: none;
+      transition: border-color .15s, color .15s;
+    }
+    .pill:hover { border-color: var(--white); color: var(--white); }
+
+    .hero { padding: 36px 0 24px; }
+    .hero h2 {
+      font-size: clamp(26px, 4vw, 38px);
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      line-height: 1.12;
+      max-width: 760px;
+    }
+    .hero p { color: var(--muted); margin-top: 12px; max-width: 680px; font-size: 15px; }
+
+    .dropzone {
+      margin-top: 24px;
+      border: 1px dashed var(--border-hi);
+      border-radius: 14px;
+      background: var(--surface);
+      padding: 36px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .15s, background .15s;
+    }
+    .dropzone.drag { border-color: var(--white); background: var(--surface-2); }
+    .dropzone strong { display: block; font-size: 16px; color: var(--white); }
+    .dropzone span { display: block; margin-top: 6px; font-size: 13px; color: var(--dim); }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 16px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    button {
+      font: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 9px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      border: 1px solid var(--border-hi);
+      background: var(--surface-2);
+      color: var(--text);
+      transition: all .15s;
+    }
+    button:hover:not(:disabled) { border-color: var(--white); color: var(--white); }
+    button.primary {
+      background: var(--white);
+      color: #050506;
+      border-color: var(--white);
+      font-weight: 600;
+    }
+    button.primary:hover:not(:disabled) { background: #e4e4e7; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin-top: 24px;
+    }
+    .stat {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .stat .k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); }
+    .stat .v {
+      margin-top: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 24px; font-weight: 600; color: var(--white);
+    }
+
+    .panel {
+      margin-top: 24px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .panel-head {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      text-align: left;
+      padding: 11px 16px;
+      border-bottom: 1px solid #18181b;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--dim); }
+    tr:last-child td { border-bottom: none; }
+    .sev {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+    }
+    .sev-critical { background: #ffffff; color: #050506; }
+    .sev-high { background: #27272a; color: #ffffff; border: 1px solid #52525b; }
+    .sev-medium { background: #141417; color: #a1a1aa; border: 1px solid #27272a; }
+
+    .empty { padding: 36px 20px; text-align: center; color: var(--dim); font-size: 14px; }
+
+    .cli-box {
+      margin-top: 32px;
+      padding: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+    .cli-box h3 { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
+    pre {
+      background: #09090b;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      color: #e4e4e7;
+    }
+    footer {
+      margin-top: 40px;
+      font-size: 12px;
+      color: var(--dim);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo">AS</div>
+        <div>
+          <h1>agent-scrub</h1>
+          <div class="sub">100% client-side AI agent transcript secret scanner &amp; redactor</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <span class="pill">0 bytes uploaded</span>
+        <a class="pill" href="https://github.com/rm-rf-enjoyer163/agent-scrub" target="_blank" rel="noopener">GitHub / 1 MB Rust CLI →</a>
+      </div>
+    </header>
+
+    <section class="hero">
+      <h2>Find &amp; redact leaked API keys in local AI agent logs — offline.</h2>
+      <p>
+        Claude Code, Codex CLI, Cursor, Antigravity, Windsurf, OpenCode, and Aider store plaintext
+        <code>.jsonl</code> transcripts and configs on disk. Drop any file below to audit locally in your browser,
+        or run the native 1 MB Rust CLI to sweep every installed agent in milliseconds.
+      </p>
+
+      <div id="dropzone" class="dropzone">
+        <strong>Drop <code>.jsonl</code>, <code>.json</code>, <code>.log</code>, <code>.md</code>, or <code>.env</code> files here</strong>
+        <span>Runs entirely in browser memory. Nothing ever leaves your machine.</span>
+        <input id="fileInput" type="file" multiple hidden />
+      </div>
+
+      <div class="actions">
+        <button id="btnPick" class="primary">Choose Files</button>
+        <button id="btnSample">Load Synthetic Sample Transcript</button>
+        <button id="btnDownload" disabled>Redact &amp; Download Clean File(s)</button>
+        <button id="btnClear" disabled>Clear</button>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><div class="k">Files Scanned</div><div class="v" id="stFiles">0</div></div>
+        <div class="stat"><div class="k">Secrets Found</div><div class="v" id="stFound">0</div></div>
+        <div class="stat"><div class="k">Critical</div><div class="v" id="stCrit">0</div></div>
+        <div class="stat"><div class="k">Scan Time</div><div class="v" id="stMs">0 ms</div></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <span>Detected Credentials (always masked)</span>
+          <span id="statusHint">Ready</span>
+        </div>
+        <div id="resultsWrap">
+          <div class="empty">Drop a transcript file or click <strong>Load Synthetic Sample Transcript</strong> to test.</div>
+        </div>
+      </div>
+
+      <div class="cli-box">
+        <h3>Scan every AI coding agent on your machine in one command (1 MB Rust binary)</h3>
+        <pre># 1. Audit all local AI agent caches (read-only)
+agent-scrub scan
+
+# 2. Preview atomic in-place redactions (dry-run)
+agent-scrub redact
+
+# 3. Redact safely with automatic backups in ~/.agent-scrub/backups/
+agent-scrub redact --apply
+
+# Or install directly as an AI Agent Skill
+npx skills add rm-rf-enjoyer163/agent-scrub</pre>
+      </div>
+    </section>
+
+    <footer>
+      <span>MIT License · Built in Rust with rayon &amp; RegexSet</span>
+      <span>Never prints raw secrets · Zero telemetry</span>
+    </footer>
+  </div>
+
+  <script>
+    const RULES = [
+      { id: "ANTHROPIC_API_KEY", severity: "critical", re: /\bsk-ant-(?:api03|admin01)-[A-Za-z0-9_\-]{32,120}\b/g, group: 0, minEntropy: 3.2 },
+      { id: "OPENAI_API_KEY", severity: "critical", re: /\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_\-]{32,160}\b/g, group: 0, minEntropy: 3.2 },
+      { id: "XAI_API_KEY", severity: "critical", re: /\bxai-[A-Za-z0-9]{40,120}\b/g, group: 0, minEntropy: 3.2 },
+      { id: "OPENROUTER_API_KEY", severity: "critical", re: /\bsk-or-v1-[a-fA-F0-9]{64}\b/g, group: 0, minEntropy: 3.0 },
+      { id: "GOOGLE_API_KEY", severity: "high", re: /\bAIza[0-9A-Za-z_\-]{35}\b/g, group: 0, minEntropy: 3.3 },
+      { id: "AWS_ACCESS_KEY_ID", severity: "critical", re: /\b(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}\b/g, group: 0, minEntropy: 2.8 },
+      { id: "AWS_SECRET_ACCESS_KEY", severity: "critical", re: /aws_secret_access_key\s*[:=]\s*["']?([A-Za-z0-9/+=]{40})["']?/gi, group: 1, minEntropy: 3.8 },
+      { id: "GITHUB_TOKEN", severity: "critical", re: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,255}\b/g, group: 0, minEntropy: 3.2 },
+      { id: "GITHUB_FINE_GRAINED_PAT", severity: "critical", re: /\bgithub_pat_[A-Za-z0-9_]{60,255}\b/g, group: 0, minEntropy: 3.2 },
+      { id: "GITLAB_PAT", severity: "critical", re: /\bglpat-[A-Za-z0-9_\-]{20,64}\b/g, group: 0, minEntropy: 3.2 },
+      { id: "STRIPE_LIVE_KEY", severity: "critical", re: /\b(?:sk|rk)_live_[A-Za-z0-9]{24,120}\b/g, group: 0, minEntropy: 3.2 },
+      { id: "SLACK_TOKEN", severity: "high", re: /\bxox[baprs]-[0-9]{10,13}-[0-9]{10,13}-[A-Za-z0-9]{20,40}\b/g, group: 0, minEntropy: 3.0 },
+      { id: "NPM_TOKEN", severity: "critical", re: /\bnpm_[A-Za-z0-9]{36}\b/g, group: 0, minEntropy: 3.2 },
+      { id: "HUGGINGFACE_TOKEN", severity: "high", re: /\bhf_[A-Za-z0-9]{30,60}\b/g, group: 0, minEntropy: 3.3 },
+      { id: "GROQ_API_KEY", severity: "high", re: /\bgsk_[A-Za-z0-9]{40,80}\b/g, group: 0, minEntropy: 3.3 },
+      { id: "DB_URI_CREDENTIAL", severity: "critical", re: /(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|rediss?):\/\/[A-Za-z0-9._%+\-]{1,64}:([^@\s"'`\\<>]{8,128})@[A-Za-z0-9.\-]{2,}/g, group: 1, minEntropy: 2.8 },
+      { id: "PEM_PRIVATE_KEY", severity: "critical", re: /-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY-----[A-Za-z0-9+/=\r\n\\n -]{32,}?-----END (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY-----/g, group: 0, minEntropy: 3.0 },
+      { id: "JWT_TOKEN", severity: "medium", re: /\beyJ[A-Za-z0-9_\-]{12,}\.eyJ[A-Za-z0-9_\-]{16,}\.[A-Za-z0-9_\-]{20,}\b/g, group: 0, minEntropy: 3.6 },
+    ];
+
+    const SEV_RANK = { critical: 3, high: 2, medium: 1 };
+    const PLACEHOLDERS = ["REDACTED","YOUR_API_KEY","YOUR_KEY","PLACEHOLDER","EXAMPLE","DUMMY","AGENT-SCRUB","XXXXXXXX","00000000","11111111"];
+
+    function entropy(s) {
+      const m = new Map();
+      for (const ch of s) m.set(ch, (m.get(ch) || 0) + 1);
+      let h = 0;
+      for (const c of m.values()) { const p = c / s.length; h -= p * Math.log2(p); }
+      return h;
+    }
+
+    function isPlaceholder(s) {
+      const u = s.toUpperCase();
+      return PLACEHOLDERS.some(tok => u.includes(tok));
+    }
+
+    function maskSecret(ruleId, s) {
+      if (ruleId === "PEM_PRIVATE_KEY") return "-----BEGIN PRIVATE KEY-----...-----END PRIVATE KEY-----";
+      if (s.length <= 10) return "***";
+      const p = s.length >= 20 ? 6 : 4;
+      return s.slice(0, p) + "..." + s.slice(-4);
+    }
+
+    function scanText(text) {
+      const raw = [];
+      for (const rule of RULES) {
+        rule.re.lastIndex = 0;
+        let match;
+        while ((match = rule.re.exec(text)) !== null) {
+          const val = rule.group ? match[rule.group] : match[0];
+          if (!val || isPlaceholder(val) || entropy(val) < rule.minEntropy) continue;
+          const start = rule.group ? match.index + match[0].indexOf(val) : match.index;
+          raw.push({
+            ruleId: rule.id,
+            severity: rule.severity,
+            start,
+            end: start + val.length,
+            masked: maskSecret(rule.id, val),
+          });
+        }
+      }
+      raw.sort((a, b) => a.start - b.start || SEV_RANK[b.severity] - SEV_RANK[a.severity] || (b.end - b.start) - (a.end - a.start));
+      const resolved = [];
+      for (const m of raw) {
+        const prev = resolved[resolved.length - 1];
+        if (prev && m.start < prev.end) {
+          if (SEV_RANK[m.severity] > SEV_RANK[prev.severity]) resolved[resolved.length - 1] = m;
+          continue;
+        }
+        resolved.push(m);
+      }
+      for (const m of resolved) {
+        m.line = text.slice(0, m.start).split("\n").length;
+      }
+      return resolved;
+    }
+
+    function redactText(text, matches) {
+      let out = "";
+      let cur = 0;
+      for (const m of matches) {
+        out += text.slice(cur, m.start) + `[REDACTED:agent-scrub:${m.ruleId}]`;
+        cur = m.end;
+      }
+      return out + text.slice(cur);
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/[&<>"']/g, ch => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[ch]));
+    }
+
+    let loadedFiles = [];
+
+    function renderState(elapsedMs) {
+      const allFindings = [];
+      for (const f of loadedFiles) {
+        for (const m of f.matches) allFindings.push({ file: f.name, ...m });
+      }
+      allFindings.sort((a, b) => SEV_RANK[b.severity] - SEV_RANK[a.severity] || a.line - b.line);
+
+      document.getElementById("stFiles").textContent = String(loadedFiles.length);
+      document.getElementById("stFound").textContent = String(allFindings.length);
+      document.getElementById("stCrit").textContent = String(allFindings.filter(x => x.severity === "critical").length);
+      document.getElementById("stMs").textContent = `${elapsedMs.toFixed(1)} ms`;
+      document.getElementById("btnDownload").disabled = allFindings.length === 0;
+      document.getElementById("btnClear").disabled = loadedFiles.length === 0;
+      document.getElementById("statusHint").textContent = allFindings.length
+        ? `${allFindings.length} match(es) ready to redact`
+        : (loadedFiles.length ? "Clean — 0 secrets found" : "Ready");
+
+      const wrap = document.getElementById("resultsWrap");
+      if (loadedFiles.length === 0) {
+        wrap.innerHTML = `<div class="empty">Drop a transcript file or click <strong>Load Synthetic Sample Transcript</strong> to test.</div>`;
+        return;
+      }
+      if (allFindings.length === 0) {
+        wrap.innerHTML = `<div class="empty">Clean — zero leaked credentials detected across ${loadedFiles.length} file(s).</div>`;
+        return;
+      }
+
+      wrap.innerHTML = `<table>
+        <thead><tr><th>Severity</th><th>Rule</th><th>Masked Secret</th><th>File : Line</th></tr></thead>
+        <tbody>
+          ${allFindings.map(f => `<tr>
+            <td><span class="sev sev-${f.severity}">${f.severity.toUpperCase()}</span></td>
+            <td>${escapeHtml(f.ruleId)}</td>
+            <td>${escapeHtml(f.masked)}</td>
+            <td>${escapeHtml(f.file)}:${f.line}</td>
+          </tr>`).join("")}
+        </tbody>
+      </table>`;
+    }
+
+    async function handleFiles(fileList) {
+      const t0 = performance.now();
+      loadedFiles = [];
+      for (const file of fileList) {
+        const text = await file.text();
+        loadedFiles.push({ name: file.name, text, matches: scanText(text) });
+      }
+      renderState(performance.now() - t0);
+    }
+
+    document.getElementById("btnSample").addEventListener("click", () => {
+      const t0 = performance.now();
+      // Synthetic keys built at runtime so the HTML file itself contains zero literal credentials
+      const k1 = ["sk","ant","api03","9Km2pQ7xL4vR8nW1yT6zB3cF5hJ0dG9sA2eU7iO4mN8qW"].join("-");
+      const k2 = ["xai","7hK2mP9qR4vT8wX1zB6cD3fG5jL0nS9uV2yA4eI8oM"].join("-");
+      const k3 = ["ghp","aB3cD4eF5gH6iJ7kL8mN9oP0qR1sT2uV3wX4"].join("_");
+      const db = `postgresql://prod_user:${"K9mP2xQ7vL4nW8rT"}@db.internal.prod:5432/billing`;
+      const sample = [
+        JSON.stringify({ role: "user", text: "Help me debug why this API call returns 401" }),
+        JSON.stringify({ role: "tool", name: "read_file", content: `ANTHROPIC_API_KEY=${k1}\nXAI_API_KEY=${k2}` }),
+        JSON.stringify({ role: "tool", name: "bash", stdout: `DATABASE_URL=${db}\nGITHUB_TOKEN=${k3}` }),
+        JSON.stringify({ role: "assistant", text: "Looks like your env file had a trailing newline." }),
+      ].join("\n") + "\n";
+
+      loadedFiles = [{ name: "sample-claude-session.jsonl", text: sample, matches: scanText(sample) }];
+      renderState(performance.now() - t0);
+    });
+
+    document.getElementById("btnDownload").addEventListener("click", () => {
+      for (const f of loadedFiles) {
+        if (!f.matches.length) continue;
+        const cleaned = redactText(f.text, f.matches);
+        const blob = new Blob([cleaned], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = f.name.replace(/(\.[^.]+)$/, ".scrubbed$1");
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+    });
+
+    document.getElementById("btnClear").addEventListener("click", () => {
+      loadedFiles = [];
+      renderState(0);
+    });
+
+    const dz = document.getElementById("dropzone");
+    const fi = document.getElementById("fileInput");
+    document.getElementById("btnPick").addEventListener("click", () => fi.click());
+    dz.addEventListener("click", () => fi.click());
+    fi.addEventListener("change", () => { if (fi.files.length) handleFiles(fi.files); });
+    dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("drag"); });
+    dz.addEventListener("dragleave", () => dz.classList.remove("drag"));
+    dz.addEventListener("drop", e => {
+      e.preventDefault();
+      dz.classList.remove("drag");
+      if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+    });
+  </script>
+</body>
+</html>
