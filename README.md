@@ -78,6 +78,16 @@ agent-scrub scan --json
 agent-scrub benchmark --mb 64
 ```
 
+## Measured Throughput (CI Runners)
+
+Single-pass `RegexSet` + multi-core `rayon` scanning across all 27 secret detection rules (`agent-scrub benchmark --mb 64`):
+
+| Runner | Threads | Throughput | 64 MB JSONL Time |
+| --- | --- | --- | --- |
+| Windows (`x86_64`) | 4 | **782.6 MB/s** | 82 ms |
+| Linux (`x86_64`) | 4 | **599.6 MB/s** | 107 ms |
+| macOS (`aarch64` Apple Silicon) | 3 | **484.8 MB/s** | 132 ms |
+
 ## Development & Tests
 
 ```bash
