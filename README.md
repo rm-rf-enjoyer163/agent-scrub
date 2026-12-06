@@ -11,6 +11,8 @@
 
 **[Try the 100% Offline Browser Scanner (zero install, zero uploads) →](https://rm-rf-enjoyer163.github.io/agent-scrub/)**
 
+![agent-scrub offline browser scanner](docs/preview.png)
+
 ## Why This Exists
 
 Every time Claude Code, Codex CLI, Cursor, Antigravity, Windsurf, OpenCode, or Aider reads a `.env` file, runs `env`, or prints an error containing a token, that secret gets written permanently into local session transcripts (`~/.claude/projects/`, `~/.codex/sessions/`, `~/.gemini/antigravity/brain/`, `~/.cursor/`, etc.) — often hundreds of megabytes of unencrypted logs sitting on disk, synced into backups, or exposed to infostealers.
