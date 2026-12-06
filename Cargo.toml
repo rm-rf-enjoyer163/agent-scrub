@@ -1,6 +1,6 @@
 [package]
 name = "agent-scrub"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
 description = "Fast offline Rust CLI to scan and safely redact leaked API keys and secrets from local AI coding agent logs (Claude Code, Codex, Cursor, Antigravity, Windsurf, OpenCode, Aider)."
 license = "MIT"

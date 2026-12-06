@@ -73,7 +73,7 @@ struct CandidateFile {
 
 pub fn find_matches_in_text(text: &str, min_severity: Severity) -> Vec<RawMatch> {
     let eng = engine();
-    let matched_set = eng.set.matches(text);
+    let matched_set = eng.prefilter.matches(text);
     if !matched_set.matched_any() {
         return Vec::new();
     }
@@ -89,6 +89,9 @@ pub fn find_matches_in_text(text: &str, min_severity: Severity) -> Vec<RawMatch>
                 continue;
             };
             let secret = m.as_str();
+            if rule.max_len > 0 && secret.len() > rule.max_len {
+                continue;
+            }
             if is_likely_placeholder(secret) {
                 continue;
             }

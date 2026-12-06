@@ -29,12 +29,15 @@ pub struct Rule {
     pub regex: Regex,
     /// Capture group containing the secret value to mask/redact (0 = full match).
     pub secret_group: usize,
+    /// Maximum plausible byte length of the captured secret (0 = unlimited).
+    pub max_len: usize,
     /// Minimum Shannon entropy required on the captured secret (0.0 = disabled).
     pub min_entropy: f64,
 }
 
 pub struct RuleEngine {
-    pub set: RegexSet,
+    /// Fast pure-ASCII literal prefilter compiled into SIMD Teddy/Aho-Corasick by `regex`.
+    pub prefilter: RegexSet,
     pub rules: Vec<Rule>,
 }
 
@@ -42,8 +45,10 @@ struct RuleDef {
     id: &'static str,
     label: &'static str,
     severity: Severity,
+    prefilter: &'static str,
     pattern: &'static str,
     secret_group: usize,
+    max_len: usize,
     min_entropy: f64,
 }
 
@@ -52,216 +57,270 @@ const RULE_DEFS: &[RuleDef] = &[
         id: "ANTHROPIC_API_KEY",
         label: "Anthropic API Key",
         severity: Severity::Critical,
-        pattern: r"\bsk-ant-(?:api03|admin01)-[A-Za-z0-9_\-]{32,120}\b",
+        prefilter: r"(?-u)sk-ant-",
+        pattern: r"(?-u)\bsk-ant-(?:api03|admin01)-[A-Za-z0-9_\-]{32,}\b",
         secret_group: 0,
+        max_len: 160,
         min_entropy: 3.2,
     },
     RuleDef {
         id: "OPENAI_API_KEY",
         label: "OpenAI API Key",
         severity: Severity::Critical,
-        pattern: r"\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_\-]{32,160}\b",
+        prefilter: r"(?-u)sk-(?:proj|svcacct|admin)-",
+        pattern: r"(?-u)\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_\-]{32,}\b",
         secret_group: 0,
+        max_len: 200,
         min_entropy: 3.2,
     },
     RuleDef {
         id: "OPENAI_LEGACY_KEY",
         label: "OpenAI Legacy API Key",
         severity: Severity::Critical,
-        pattern: r"\bsk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20}\b",
+        prefilter: r"(?-u)T3BlbkFJ",
+        pattern: r"(?-u)\bsk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20}\b",
         secret_group: 0,
+        max_len: 64,
         min_entropy: 3.2,
     },
     RuleDef {
         id: "XAI_API_KEY",
         label: "xAI / Grok API Key",
         severity: Severity::Critical,
-        pattern: r"\bxai-[A-Za-z0-9]{40,120}\b",
+        prefilter: r"(?-u)xai-",
+        pattern: r"(?-u)\bxai-[A-Za-z0-9]{40,}\b",
         secret_group: 0,
+        max_len: 140,
         min_entropy: 3.2,
     },
     RuleDef {
         id: "OPENROUTER_API_KEY",
         label: "OpenRouter API Key",
         severity: Severity::Critical,
-        pattern: r"\bsk-or-v1-[a-fA-F0-9]{64}\b",
+        prefilter: r"(?-u)sk-or-v1-",
+        pattern: r"(?-u)\bsk-or-v1-[a-fA-F0-9]{64}\b",
         secret_group: 0,
+        max_len: 80,
         min_entropy: 3.0,
     },
     RuleDef {
         id: "GOOGLE_API_KEY",
         label: "Google / Gemini API Key",
         severity: Severity::High,
-        pattern: r"\bAIza[0-9A-Za-z_\-]{35}\b",
+        prefilter: r"(?-u)AIza",
+        pattern: r"(?-u)\bAIza[0-9A-Za-z_\-]{35}\b",
         secret_group: 0,
+        max_len: 45,
         min_entropy: 3.3,
     },
     RuleDef {
         id: "AWS_ACCESS_KEY_ID",
         label: "AWS Access Key ID",
         severity: Severity::Critical,
-        pattern: r"\b(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}\b",
+        prefilter: r"(?-u)AKIA|ASIA|ABIA|ACCA",
+        pattern: r"(?-u)\b(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}\b",
         secret_group: 0,
+        max_len: 24,
         min_entropy: 2.8,
     },
     RuleDef {
         id: "AWS_SECRET_ACCESS_KEY",
         label: "AWS Secret Access Key",
         severity: Severity::Critical,
-        pattern: r#"(?i)aws_secret_access_key\s*[:=]\s*["']?([A-Za-z0-9/+=]{40})["']?"#,
+        prefilter: r"(?-u)(?i)aws_secret_access_key",
+        pattern: r#"(?-u)(?i)aws_secret_access_key\s*[:=]\s*["']?([A-Za-z0-9/+=]{40})["']?"#,
         secret_group: 1,
+        max_len: 44,
         min_entropy: 3.8,
     },
     RuleDef {
         id: "GITHUB_TOKEN",
         label: "GitHub Token",
         severity: Severity::Critical,
-        pattern: r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,255}\b",
+        prefilter: r"(?-u)ghp_|gho_|ghu_|ghs_|ghr_",
+        pattern: r"(?-u)\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,}\b",
         secret_group: 0,
+        max_len: 260,
         min_entropy: 3.2,
     },
     RuleDef {
         id: "GITHUB_FINE_GRAINED_PAT",
         label: "GitHub Fine-Grained PAT",
         severity: Severity::Critical,
-        pattern: r"\bgithub_pat_[A-Za-z0-9_]{60,255}\b",
+        prefilter: r"(?-u)github_pat_",
+        pattern: r"(?-u)\bgithub_pat_[A-Za-z0-9_]{60,}\b",
         secret_group: 0,
+        max_len: 260,
         min_entropy: 3.2,
     },
     RuleDef {
         id: "GITLAB_PAT",
         label: "GitLab Personal Access Token",
         severity: Severity::Critical,
-        pattern: r"\bglpat-[A-Za-z0-9_\-]{20,64}\b",
+        prefilter: r"(?-u)glpat-",
+        pattern: r"(?-u)\bglpat-[A-Za-z0-9_\-]{20,}\b",
         secret_group: 0,
+        max_len: 80,
         min_entropy: 3.2,
     },
     RuleDef {
         id: "STRIPE_LIVE_KEY",
         label: "Stripe Live Secret Key",
         severity: Severity::Critical,
-        pattern: r"\b(?:sk|rk)_live_[A-Za-z0-9]{24,120}\b",
+        prefilter: r"(?-u)sk_live_|rk_live_",
+        pattern: r"(?-u)\b(?:sk|rk)_live_[A-Za-z0-9]{24,}\b",
         secret_group: 0,
+        max_len: 140,
         min_entropy: 3.2,
     },
     RuleDef {
         id: "SLACK_TOKEN",
         label: "Slack API Token",
         severity: Severity::High,
-        pattern: r"\bxox[baprs]-[0-9]{10,13}-[0-9]{10,13}-[A-Za-z0-9]{20,40}\b",
+        prefilter: r"(?-u)xox[baprs]-",
+        pattern: r"(?-u)\bxox[baprs]-[0-9]{10,13}-[0-9]{10,13}-[A-Za-z0-9]{20,}\b",
         secret_group: 0,
+        max_len: 96,
         min_entropy: 3.0,
     },
     RuleDef {
         id: "SLACK_WEBHOOK",
         label: "Slack Webhook URL",
         severity: Severity::High,
-        pattern: r"https://hooks\.slack\.com/services/T[A-Z0-9]{8,}/B[A-Z0-9]{8,}/[A-Za-z0-9]{20,}",
+        prefilter: r"(?-u)hooks\.slack\.com/services/",
+        pattern: r"(?-u)https://hooks\.slack\.com/services/T[A-Z0-9]{8,}/B[A-Z0-9]{8,}/[A-Za-z0-9]{20,}",
         secret_group: 0,
+        max_len: 140,
         min_entropy: 3.2,
     },
     RuleDef {
         id: "DISCORD_WEBHOOK",
         label: "Discord Webhook URL",
         severity: Severity::High,
-        pattern: r"https://discord(?:app)?\.com/api/webhooks/[0-9]{17,20}/[A-Za-z0-9_\-]{50,80}",
+        prefilter: r"(?-u)/api/webhooks/",
+        pattern: r"(?-u)https://discord(?:app)?\.com/api/webhooks/[0-9]{17,20}/[A-Za-z0-9_\-]{50,}",
         secret_group: 0,
+        max_len: 180,
         min_entropy: 3.3,
     },
     RuleDef {
         id: "NPM_TOKEN",
         label: "npm Access Token",
         severity: Severity::Critical,
-        pattern: r"\bnpm_[A-Za-z0-9]{36}\b",
+        prefilter: r"(?-u)npm_",
+        pattern: r"(?-u)\bnpm_[A-Za-z0-9]{36}\b",
         secret_group: 0,
+        max_len: 44,
         min_entropy: 3.2,
     },
     RuleDef {
         id: "PYPI_TOKEN",
         label: "PyPI Upload Token",
         severity: Severity::Critical,
-        pattern: r"\bpypi-AgEIcHlwaS5vcmc[A-Za-z0-9_\-]{40,200}\b",
+        prefilter: r"(?-u)pypi-AgEIcHlwaS5vcmc",
+        pattern: r"(?-u)\bpypi-AgEIcHlwaS5vcmc[A-Za-z0-9_\-]{40,}\b",
         secret_group: 0,
+        max_len: 240,
         min_entropy: 3.2,
     },
     RuleDef {
         id: "HUGGINGFACE_TOKEN",
         label: "Hugging Face Token",
         severity: Severity::High,
-        pattern: r"\bhf_[A-Za-z0-9]{30,60}\b",
+        prefilter: r"(?-u)hf_",
+        pattern: r"(?-u)\bhf_[A-Za-z0-9]{30,}\b",
         secret_group: 0,
+        max_len: 80,
         min_entropy: 3.3,
     },
     RuleDef {
         id: "GROQ_API_KEY",
         label: "Groq API Key",
         severity: Severity::High,
-        pattern: r"\bgsk_[A-Za-z0-9]{40,80}\b",
+        prefilter: r"(?-u)gsk_",
+        pattern: r"(?-u)\bgsk_[A-Za-z0-9]{40,}\b",
         secret_group: 0,
+        max_len: 96,
         min_entropy: 3.3,
     },
     RuleDef {
         id: "PERPLEXITY_API_KEY",
         label: "Perplexity API Key",
         severity: Severity::High,
-        pattern: r"\bpplx-[A-Za-z0-9]{40,80}\b",
+        prefilter: r"(?-u)pplx-",
+        pattern: r"(?-u)\bpplx-[A-Za-z0-9]{40,}\b",
         secret_group: 0,
+        max_len: 96,
         min_entropy: 3.3,
     },
     RuleDef {
         id: "REPLICATE_TOKEN",
         label: "Replicate API Token",
         severity: Severity::High,
-        pattern: r"\br8_[A-Za-z0-9]{32,64}\b",
+        prefilter: r"(?-u)r8_",
+        pattern: r"(?-u)\br8_[A-Za-z0-9]{32,}\b",
         secret_group: 0,
+        max_len: 80,
         min_entropy: 3.3,
     },
     RuleDef {
         id: "LINEAR_API_KEY",
         label: "Linear API Key",
         severity: Severity::High,
-        pattern: r"\blin_api_[A-Za-z0-9]{35,64}\b",
+        prefilter: r"(?-u)lin_api_",
+        pattern: r"(?-u)\blin_api_[A-Za-z0-9]{35,}\b",
         secret_group: 0,
+        max_len: 80,
         min_entropy: 3.3,
     },
     RuleDef {
         id: "RESEND_API_KEY",
         label: "Resend API Key",
         severity: Severity::High,
-        pattern: r"\bre_[A-Za-z0-9_]{28,64}\b",
+        prefilter: r"(?-u)\bre_[A-Za-z0-9_]{28}",
+        pattern: r"(?-u)\bre_[A-Za-z0-9_]{28,}\b",
         secret_group: 0,
+        max_len: 80,
         min_entropy: 3.4,
     },
     RuleDef {
         id: "DB_URI_CREDENTIAL",
         label: "Database URL with Embedded Password",
         severity: Severity::Critical,
-        pattern: r#"(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|rediss?)://[A-Za-z0-9._%+\-]{1,64}:([^@\s"'`\\<>]{8,128})@[A-Za-z0-9.\-]{2,}"#,
+        prefilter: r"(?-u)(?:postgres|postgresql|mysql|mongodb|mongodb\+srv|redis|rediss)://",
+        pattern: r#"(?-u)(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|rediss?)://[A-Za-z0-9._%+\-]+:([^@\s"'`\\<>]{8,})@[A-Za-z0-9.\-]{2,}"#,
         secret_group: 1,
+        max_len: 128,
         min_entropy: 2.8,
     },
     RuleDef {
         id: "PEM_PRIVATE_KEY",
         label: "PEM Private Key Block",
         severity: Severity::Critical,
-        pattern: r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY-----[A-Za-z0-9+/=\r\n\\n -]{32,}?-----END (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY-----",
+        prefilter: r"(?-u)PRIVATE KEY-----",
+        pattern: r"(?-u)-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY-----[A-Za-z0-9+/=\r\n\\n -]{32,}?-----END (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY-----",
         secret_group: 0,
+        max_len: 8192,
         min_entropy: 3.0,
     },
     RuleDef {
         id: "JWT_TOKEN",
         label: "JSON Web Token (JWT)",
         severity: Severity::Medium,
-        pattern: r"\beyJ[A-Za-z0-9_\-]{12,}\.eyJ[A-Za-z0-9_\-]{16,}\.[A-Za-z0-9_\-]{20,}\b",
+        prefilter: r"(?-u)eyJ",
+        pattern: r"(?-u)\beyJ[A-Za-z0-9_\-]{12,}\.eyJ[A-Za-z0-9_\-]{16,}\.[A-Za-z0-9_\-]{20,}\b",
         secret_group: 0,
+        max_len: 2048,
         min_entropy: 3.6,
     },
     RuleDef {
         id: "GENERIC_SECRET_ENV",
         label: "High-Entropy Secret Assignment",
         severity: Severity::Medium,
-        pattern: r#"(?i)\b(?:API_KEY|API_SECRET|SECRET_KEY|ACCESS_TOKEN|AUTH_TOKEN|CLIENT_SECRET|PRIVATE_TOKEN|SUPABASE_SERVICE_ROLE_KEY|ELEVENLABS_API_KEY|STRIPE_SECRET_KEY)\s*[:=]\s*["']?([A-Za-z0-9_\-/+=]{24,140})["']?"#,
+        prefilter: r"(?-u)(?i)API_KEY|API_SECRET|SECRET_KEY|ACCESS_TOKEN|AUTH_TOKEN|CLIENT_SECRET|PRIVATE_TOKEN|SUPABASE_SERVICE_ROLE_KEY|ELEVENLABS_API_KEY|STRIPE_SECRET_KEY",
+        pattern: r#"(?-u)(?i)\b(?:API_KEY|API_SECRET|SECRET_KEY|ACCESS_TOKEN|AUTH_TOKEN|CLIENT_SECRET|PRIVATE_TOKEN|SUPABASE_SERVICE_ROLE_KEY|ELEVENLABS_API_KEY|STRIPE_SECRET_KEY)\s*[:=]\s*["']?([A-Za-z0-9_\-/+=]{24,})["']?"#,
         secret_group: 1,
+        max_len: 160,
         min_entropy: 3.9,
     },
 ];
@@ -270,8 +329,8 @@ static ENGINE: OnceLock<RuleEngine> = OnceLock::new();
 
 pub fn engine() -> &'static RuleEngine {
     ENGINE.get_or_init(|| {
-        let patterns: Vec<&str> = RULE_DEFS.iter().map(|d| d.pattern).collect();
-        let set = RegexSet::new(&patterns).expect("all rule regexes must compile");
+        let prefilters: Vec<&str> = RULE_DEFS.iter().map(|d| d.prefilter).collect();
+        let prefilter = RegexSet::new(&prefilters).expect("all prefilters must compile");
         let rules = RULE_DEFS
             .iter()
             .map(|d| Rule {
@@ -280,10 +339,11 @@ pub fn engine() -> &'static RuleEngine {
                 severity: d.severity,
                 regex: Regex::new(d.pattern).expect("rule regex must compile"),
                 secret_group: d.secret_group,
+                max_len: d.max_len,
                 min_entropy: d.min_entropy,
             })
             .collect();
-        RuleEngine { set, rules }
+        RuleEngine { prefilter, rules }
     })
 }
 
@@ -335,7 +395,6 @@ pub fn is_likely_placeholder(secret: &str) -> bool {
     if IGNORE_TOKENS.iter().any(|tok| upper.contains(tok)) {
         return true;
     }
-    // Reject strings dominated by a single repeated character (e.g. aaaaaaaa...)
     if secret.len() >= 12 {
         let mut counts = [0usize; 256];
         for &b in secret.as_bytes() {
@@ -372,7 +431,6 @@ mod tests {
     #[test]
     fn detects_provider_keys_without_false_positives() {
         let eng = engine();
-        // Construct realistic synthetic keys dynamically so source files contain zero literal secrets
         let fake_anthropic = format!(
             "sk-ant-api03-{}",
             "9Km2pQ7xL4vR8nW1yT6zB3cF5hJ0dG9sA2eU7iO4mN8qW"
@@ -392,7 +450,7 @@ mod tests {
         );
 
         let matched: Vec<&str> = eng
-            .set
+            .prefilter
             .matches(&sample)
             .iter()
             .map(|idx| eng.rules[idx].id)
